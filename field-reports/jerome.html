@@ -6337,6 +6337,141 @@ body[data-simulate-reduced-motion] #stage .stLines > .stLine{animation:st-fade 1
   window.UniIntro = { mount, version: '1' };
 })();
 </script>
+<script>/* step-nav.js (copied from the site root) */
+/* Step nav: a hidden pair of arrows at the left and right edges of the window, for moving through a prototype's
+   steps. Nothing shows until the pointer reaches an edge (or an arrow gets keyboard focus); then a round chevron
+   fades in with the name of the step it goes to.
+
+   Plain JS, no modules. Defines window.ProtoNav and nothing else. A prototype hands it its handlers:
+
+     ProtoNav.set({
+       info: () => ({ prev: { label, n } | null, next: { label, n } | null }),   // n is optional, e.g. '3/8'
+       go: (delta) => {},          // -1 or +1
+       keys: true,                 // also take Left / Right (Shift+Left / Shift+Right inside text boxes)
+     });
+     ProtoNav.set(null);           // when the prototype goes away
+
+   The handlers are read on every use, so a prototype can call set() as often as it likes. */
+(function () {
+  'use strict';
+  if (window.ProtoNav) return;
+
+  let H = null;
+  let root = null;
+
+  const CSS = `
+.pnZone{position:fixed;top:50%;transform:translateY(-50%);height:44vh;min-height:160px;width:28px;z-index:2147483000;
+  display:flex;align-items:center;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.pnZone[data-side="prev"]{left:0;justify-content:flex-start}
+.pnZone[data-side="next"]{right:0;flex-direction:row-reverse}
+.pnZone[hidden]{display:none}
+.pnBtn{all:unset;box-sizing:border-box;flex:none;width:36px;height:36px;margin:0 8px;border-radius:999px;display:grid;place-items:center;
+  cursor:pointer;color:#1f2328;background:rgba(255,255,255,.94);border:1px solid rgba(31,35,40,.14);
+  box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.10);
+  opacity:0;transform:scale(.92);transition:opacity .16s ease-out,transform .16s ease-out,background-color .12s}
+.pnBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pnBtn:hover{background:#fff}
+.pnBtn:active{transform:scale(.96)}
+.pnBtn:focus-visible{outline:2px solid #0b7a4b;outline-offset:2px}
+.pnTip{flex:none;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;
+  font:500 12px/1.3 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f2328;background:rgba(255,255,255,.94);
+  border:1px solid rgba(31,35,40,.12);border-radius:8px;padding:5px 8px;box-shadow:0 4px 14px rgba(0,0,0,.08);
+  opacity:0;transition:opacity .16s ease-out}
+.pnTip b{font-weight:500;color:#6a737d;margin-right:6px;font-variant-numeric:tabular-nums}
+.pnZone:hover .pnBtn,.pnZone:focus-within .pnBtn{opacity:1;transform:none}
+.pnZone:hover .pnTip,.pnZone:focus-within .pnTip{opacity:1}
+:root.dark .pnBtn,:root.dark .pnTip{color:#e6edf3;background:rgba(32,36,42,.94);border-color:rgba(230,237,243,.16)}
+:root.dark .pnBtn:hover{background:#2a2f36}
+:root.dark .pnTip b{color:#9aa4ae}
+@media (hover:none){.pnZone{display:none}}
+@media (prefers-reduced-motion:reduce){.pnBtn,.pnTip{transition:none}}
+@media print{.pnZone{display:none}}`;
+
+  const CHEV = {
+    prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5"/></svg>',
+    next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>',
+  };
+
+  function ensure() {
+    if (root || !document.body) return;
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    root = document.createElement('div');
+    root.className = 'pnRoot';
+    root.innerHTML = ['prev', 'next'].map((s) => `<div class="pnZone" data-side="${s}" hidden>`
+      + `<button type="button" class="pnBtn" data-pn="${s}">${CHEV[s]}</button><span class="pnTip"></span></div>`).join('');
+    /* keep the prototype's own capture-phase guards (opening overlays and the like) away from these clicks */
+    ['pointerdown', 'mousedown', 'click'].forEach((type) => root.addEventListener(type, (e) => {
+      e.stopPropagation();
+      if (type !== 'click') return;
+      const b = e.target.closest && e.target.closest('[data-pn]');
+      if (b) { e.preventDefault(); move(b.dataset.pn === 'next' ? 1 : -1); }
+    }));
+    document.body.appendChild(root);
+  }
+
+  function info() {
+    try { return (H && H.info && H.info()) || null; } catch (e) { return null; }
+  }
+
+  function refresh() {
+    if (!root) return;
+    const i = info();
+    ['prev', 'next'].forEach((s) => {
+      const zone = root.querySelector(`.pnZone[data-side="${s}"]`);
+      const to = i && i[s];
+      if (!H || !to) { zone.hidden = true; return; }
+      zone.hidden = false;
+      const label = to.label || (s === 'next' ? 'Next' : 'Back');
+      zone.querySelector('.pnTip').innerHTML = `${to.n ? `<b>${esc(to.n)}</b>` : ''}${esc(label)}`;
+      zone.querySelector('.pnBtn').setAttribute('aria-label', `${s === 'next' ? 'Next step' : 'Previous step'}: ${label}`);
+    });
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function move(delta) {
+    if (!H) return;
+    const i = info();
+    if (i && !i[delta > 0 ? 'next' : 'prev']) return;
+    H.go(delta);
+    requestAnimationFrame(refresh);
+  }
+
+  const inBox = (t) => !!(t && t.closest && t.closest('textarea, input, select, [contenteditable=""], [contenteditable="true"]'));
+  const ownsArrows = (t) => !!(t && t.closest && t.closest('[role="menu"], [role="menubar"], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="slider"], [role="grid"], [role="tree"], [role="dialog"] [role="option"]'));
+
+  document.addEventListener('keydown', (e) => {
+    if (!H || !H.keys) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (!e.shiftKey && (inBox(e.target) || ownsArrows(e.target))) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    move(e.key === 'ArrowRight' ? 1 : -1);
+  });
+
+  /* the zones only appear when the pointer comes near an edge, so labels are fresh when they show */
+  document.addEventListener('pointermove', (e) => {
+    if (!root || !H) return;
+    if (e.clientX < 60 || e.clientX > innerWidth - 60) refresh();
+  }, { passive: true });
+
+  window.ProtoNav = {
+    set(handlers) {
+      H = handlers || null;
+      if (!H) { if (root) root.querySelectorAll('.pnZone').forEach((z) => { z.hidden = true; }); return; }
+      if (!root) {
+        if (document.body) ensure();
+        else { document.addEventListener('DOMContentLoaded', () => { ensure(); refresh(); }, { once: true }); return; }
+      }
+      refresh();
+    },
+    refresh,
+  };
+})();
+</script>
 <script>const STORY = 'jerome';
 /* Unified build, version A: Process map. Drawn in the Uni kit (kit.css copied from unified-build-canvas).
    The user's five steps run as a line of stations across the top of the work area. Picking a station grows
@@ -8835,7 +8970,7 @@ function chrome() {
   rmBtn.setAttribute('aria-pressed', String(simReduce));
   document.body.toggleAttribute('data-simulate-reduced-motion', simReduce);
   backBtn.disabled = state.m === 1; nextBtn.disabled = state.m === wayLast() && !canAdvance();
-  try { const url = new URL(location); url.searchParams.set('m', state.m); if (WAY === 'email') url.searchParams.set('way', 'email'); else url.searchParams.delete('way'); history.replaceState(null, '', url); } catch (e) { /* some file:// contexts refuse */ }
+  pnUrl();
 }
 
 /* ------------------------------------------------------------------ how a change moves */
@@ -12209,16 +12344,19 @@ if (!intro) {
 const OP_STORIES = {
   ginny: {
     first: 'Ginny',
-    role: 'Runs the field crews at a heating and cooling company',
-    going: 'Your crews fill in a paper sheet after every job, and you type them all up on Friday. You want the report on their phones, all in one place, and your area manager to get the ones you sign off. You have last month’s sheets as a spreadsheet.',
+    role: "Team lead for crews in the field",
+    today: ["Crews fill in a paper sheet after every job", "You type them all up at the end of the week", "Signed-off reports reach your manager by hand"],
+    goal: "Reports on phones, in one place, with signed-off ones sent to your manager",
   },
   jerome: {
     first: 'Jerome',
-    role: 'Runs operations at a heating and cooling company with 6 crews',
-    going: 'Your crews fill in a paper sheet after every job, and you type them all up on Friday. Then the office types the parts used and the invoices in again. You want the report on their phones, all in one place, your area manager to get the ones you sign off, then the parts reordered and the customer invoiced. You have last month’s sheets as a spreadsheet.',
+    role: "Operations lead for crews in the field",
+    today: ["Crews fill in a paper sheet after every job", "You type them all up at the end of the week", "The office types parts and invoices in again"],
+    goal: "Reports on phones, signed-off ones sent on, parts reordered and customers invoiced",
   },
 };
-const OP_TASK = 'Pave has your request typed in on the next screen. Send it, then pick answers as Pave builds. You won’t need to type anything.';
+/* Option C brief: no names or company, just the kind of person (role), where things stand (today), the goal and how */
+const OP_TASK = "Your request is already typed in on the next screen. Send it, then pick answers as Pave builds. No typing needed.";
 const OP_MAX = 10000;
 /* lucide 0.545 paths, as the home draws them: Paperclip 20, ArrowUp 16 at stroke 2.5, FileSpreadsheet 24, X 12 */
 const OP_SVG = (size, sw, d) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d.map((p) => `<path d="${p}"/>`).join('')}</svg>`;
@@ -12246,12 +12384,13 @@ function opBriefHtml() {
   const s = opStory();
   return `<div class="opBrief" role="dialog" aria-modal="true" aria-labelledby="opName" tabindex="-1">
     <div class="opBriefCol">
-      <span class="opAvatar" aria-hidden="true">${utEsc(s.first[0])}</span>
-      <h1 class="opName" id="opName">${utEsc(s.first)}</h1>
-      <p class="opRole">${utEsc(s.role)}</p>
+      <p class="opRole" style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin:0 0 12px">Your role</p>
+      <span class="opAvatar" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+      <h1 class="opName" id="opName" style="font-size:24px;line-height:1.25;text-wrap:balance;margin-top:2px">${utEsc(s.role)}</h1>
       <div class="opCard">
-        <h2 class="opH">What’s going on</h2><p class="opP">${utEsc(s.going)}</p>
-        <h2 class="opH">Your task</h2><p class="opP">${utEsc(OP_TASK)}</p>
+        <h2 class="opH">Today</h2><p class="opP">${(s.today || []).map(utEsc).join(' · ')}</p>
+        <h2 class="opH">Goal</h2><p class="opP">${utEsc(s.goal || '')}</p>
+        <h2 class="opH">How</h2><p class="opP">${utEsc(OP_TASK)}</p>
       </div>
       <button type="button" class="button opBegin" data-kind="primary" data-op="begin">Begin</button>
       <p class="opNote">There are no wrong answers. Say what you’re thinking as you go.</p>
@@ -13468,6 +13607,75 @@ function navKey(e) {
   nvStill(() => { stage.querySelectorAll('.flCxWrap').forEach((n) => n.remove()); if (fwd) nvFwd(); else nvBack(); });
   return true;
 }
+
+/* ---- step links: every moment, and every part of one, has its own address (?m=, ?sub=), so the browser's Back and
+   Forward walk the steps and any step can be shared as a link. The opening (brief, home, plan) is the address with no m.
+   The hidden arrows at the window's edges (step-nav.js) do what Left and Right do. */
+var pnFirst = true, pnHold = 0;
+function pnOpening() {
+  if (intro) return true;
+  try { return !!OP; } catch (e) { return false; }
+}
+const pnKey = (u) => [u.searchParams.get('m') || '', u.searchParams.get('sub') || '', u.searchParams.get('way') || ''].join('|');
+function pnUrl() {
+  try {
+    const was = new URL(location), url = new URL(location);
+    if (pnOpening()) { url.searchParams.delete('m'); url.searchParams.delete('sub'); }
+    else {
+      url.searchParams.set('m', state.m);
+      if (state.sub !== subsOf(state.m)[0]) url.searchParams.set('sub', state.sub); else url.searchParams.delete('sub');
+    }
+    if (WAY === 'email') url.searchParams.set('way', 'email'); else url.searchParams.delete('way');
+    const moved = pnKey(url) !== pnKey(was);
+    if (moved) { url.searchParams.delete('pick'); url.searchParams.delete('shot'); }
+    if (url.href === was.href) { pnFirst = false; return; }
+    if (!moved || pnFirst || performance.now() < pnHold) history.replaceState(null, '', url);
+    else history.pushState(null, '', url);
+  } catch (e) { /* some file:// contexts refuse */ }
+  pnFirst = false;
+}
+/* the pick a part of a moment opens on, as on load */
+function pnPick(m, sub) {
+  let pick = MOMENTS[m].pick;
+  if (m === 10 && sub === 'form') pick = ROLE.form;
+  if (m === 14 && sub !== 'turn') pick = runStep(sub);
+  if (m === 18) pick = PICK18[sub];
+  const p0 = PICK_AT(m, sub); if (p0 !== undefined) pick = p0;
+  if (m === 6 && sub === 'handover') pick = null;
+  return pick;
+}
+addEventListener('popstate', () => {
+  const u = new URLSearchParams(location.search);
+  const m = Math.min(LAST, Math.max(0, parseInt(u.get('m'), 10) || 0));
+  pnHold = performance.now() + 900;
+  nvMenuClose();
+  nvStill(() => {
+    if (!m) { if (!pnOpening()) playIntro(); return; }
+    if (typeof OP !== 'undefined' && OP) opSkip();
+    else if (intro) stopIntro();
+    if (BUILD.on) stopBuild();
+    const way = u.get('way') === 'email' && m <= 2 ? 'email' : 'tracker';
+    if (way !== WAY) setWay(way, m);
+    const subs = subsOf(m), sub = subs.includes(u.get('sub')) ? u.get('sub') : subs[0];
+    if (m !== state.m || sub !== state.sub) go({ m, sub, pick: pnPick(m, sub) });
+  });
+});
+function pnInfo() {
+  const ph = nvPhase();
+  if (ph !== 'story') return { prev: ph === 'brief' ? null : { label: 'Back' }, next: { label: ph === 'intro' ? BEATS[0] : 'Continue' } };
+  const last = wayLast(), subs = subsOf(state.m), more = subs.indexOf(state.sub) < subs.length - 1;
+  const nm = (m) => (WAY === 'email' ? ['Your steps, from the email', 'Agree on the email'][m - 1] : BEATS[m - 1]) || `Moment ${m}`;
+  const prev = state.sub !== subs[0] ? { n: `${state.m}/${last}`, label: `${nm(state.m)}, from the start` }
+    : state.m > 1 ? { n: `${state.m - 1}/${last}`, label: nm(state.m - 1) } : { label: 'Start' };
+  const next = more ? { n: `${state.m}/${last}`, label: `${nm(state.m)}, next part` }
+    : state.m < last ? { n: `${state.m + 1}/${last}`, label: nm(state.m + 1) } : null;
+  return { prev, next };
+}
+if (window.ProtoNav && !shot) window.ProtoNav.set({
+  keys: false, /* Left and Right are already the facilitator's keys (navKey) */
+  info: pnInfo,
+  go: (d) => nvStill(() => { stage.querySelectorAll('.flCxWrap').forEach((n) => n.remove()); if (d > 0) nvFwd(); else nvBack(); }),
+});
 
 /* layout audit 4: the steps column fades at an edge where steps are cut off, so a cut row reads as "more" */
 function nvFades() {
