@@ -12199,7 +12199,7 @@ function opNext() {
   if (OP.typer) clearTimeout(OP.typer);
   OP.typing = false;
   OP.timers.forEach(clearTimeout); OP.timers = [];
-  if (ta && !ta.value.trim()) ta.value = OP.script;
+  if (ta && (!OP.taken || !ta.value.trim())) { ta.value = OP.script; ta.setSelectionRange(ta.value.length, ta.value.length); }
   opChip();
   OP.ready = true;
   opSync();
@@ -13110,6 +13110,9 @@ function rlCamera(I) {
    From moment 1 Left goes back to the opening's home.
    Shift+M opens a list of every moment by number and name; a click jumps there, Escape closes it. It appears at once
    (M16) and is ignored while a text box has focus. Arrow moves don't animate (FL.still). */
+function nvOpeningOwnsArrows() {
+  try { return !!OP && OP.phase === 'home' && !OP.taken; } catch (e) { return false; }
+}
 const nvInBox = (t) => !!(t && t.closest && t.closest('textarea, input, select, [contenteditable]'));
 function nvPhase() {
   if (typeof OP !== 'undefined' && OP) return OP.phase === 'brief' ? 'brief' : 'home';
@@ -13217,7 +13220,9 @@ function navKey(e) {
   const box = nvInBox(e.target);
   if (e.shiftKey && e.code === 'KeyM' && !box) { e.preventDefault(); e.stopImmediatePropagation(); nvMenuOpen(); return true; }
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return false;
-  if (!e.shiftKey && box) return false;
+  /* on the opening's home the box has focus while the request types itself in: until the participant takes over,
+     plain Left and Right are the facilitator's, not the caret's (and don't count as taking over) */
+  if (!e.shiftKey && box && !nvOpeningOwnsArrows()) return false;
   /* a plain arrow on a step moves along the steps (the engine's own move) */
   const onStn = !e.shiftKey && document.activeElement && document.activeElement.closest && document.activeElement.closest('.stn');
   if (onStn) return false;

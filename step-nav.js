@@ -8,8 +8,13 @@
        info: () => ({ prev: { label, n } | null, next: { label, n } | null }),   // n is optional, e.g. '3/8'
        go: (delta) => {},          // -1 or +1
        keys: true,                 // also take Left / Right (Shift+Left / Shift+Right inside text boxes)
+       list: () => [{ id, label, n, current }],   // optional: every step, for the Shift+M menu
+       jump: (id) => {},           // optional: go straight to a step from the menu
      });
      ProtoNav.set(null);           // when the prototype goes away
+
+   Shift+M (outside text boxes) opens a list of every step, the same facilitator menu the Process map has: a click or
+   Enter jumps there, Up and Down move through it, Escape or Shift+M closes it. It needs keys, list and jump.
 
    The handlers are read on every use, so a prototype can call set() as often as it likes. */
 (function () {
@@ -43,6 +48,21 @@
 :root.dark .pnBtn,:root.dark .pnTip{color:#e6edf3;background:rgba(32,36,42,.94);border-color:rgba(230,237,243,.16)}
 :root.dark .pnBtn:hover{background:#2a2f36}
 :root.dark .pnTip b{color:#9aa4ae}
+.pnMenu{position:fixed;top:16px;left:16px;z-index:2147483001;display:flex;flex-direction:column;width:300px;max-height:calc(100vh - 32px);
+  box-sizing:border-box;padding:8px;border-radius:12px;background:#fff;color:#1f2328;
+  box-shadow:0 0 0 1px rgba(31,35,40,.12),0 12px 32px rgba(0,0,0,.14);font:14px/20px Geist,system-ui,-apple-system,"Segoe UI",sans-serif}
+.pnMenuH{display:flex;justify-content:space-between;margin:0;padding:6px 8px 8px;font-size:12px;line-height:16px;font-weight:600;color:#57606a}
+.pnMenuH span{font-weight:400;color:#8c959f}
+.pnList{margin:0;padding:0;list-style:none;overflow:auto}
+.pnItem{all:unset;box-sizing:border-box;display:flex;align-items:baseline;gap:8px;width:100%;padding:6px 8px;border-radius:6px;cursor:pointer;color:inherit}
+.pnItem[aria-current]{background:rgba(31,35,40,.08);font-weight:500}
+.pnItem:hover{background:rgba(31,35,40,.05)}
+.pnItem:focus-visible{outline:2px solid #0b7a4b;outline-offset:-2px}
+.pnN{flex:none;width:20px;font-variant-numeric:tabular-nums;color:#8c959f}
+:root.dark .pnMenu{background:#20242a;color:#e6edf3;box-shadow:0 0 0 1px rgba(230,237,243,.14),0 12px 32px rgba(0,0,0,.5)}
+:root.dark .pnMenuH{color:#c9d1d9}
+:root.dark .pnItem[aria-current]{background:rgba(230,237,243,.12)}
+:root.dark .pnItem:hover{background:rgba(230,237,243,.07)}
 @media (hover:none){.pnZone{display:none}}
 @media (prefers-reduced-motion:reduce){.pnBtn,.pnTip{transition:none}}
 @media print{.pnZone{display:none}}`;
@@ -102,8 +122,69 @@
   const inBox = (t) => !!(t && t.closest && t.closest('textarea, input, select, [contenteditable=""], [contenteditable="true"]'));
   const ownsArrows = (t) => !!(t && t.closest && t.closest('[role="menu"], [role="menubar"], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="slider"], [role="grid"], [role="tree"], [role="dialog"] [role="option"]'));
 
+  /* ---- the Shift+M step menu */
+  let menu = null;
+  function menuClose(refocus) {
+    if (!menu) return;
+    const back = menu.back;
+    menu.remove(); menu = null;
+    if (refocus && back && back.isConnected) back.focus({ preventScroll: true });
+  }
+  function menuOpen() {
+    menuClose(false);
+    let items;
+    try { items = H.list() || []; } catch (e) { items = []; }
+    if (!items.length) return;
+    ensure();
+    menu = document.createElement('div');
+    menu.className = 'pnMenu';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Steps');
+    menu.back = document.activeElement;
+    menu.innerHTML = `<p class="pnMenuH">Steps<span>Shift+M</span></p><ol class="pnList">${items.map((x, i) => `<li><button type="button" class="pnItem" data-pn-id="${esc(x.id)}"${x.current ? ' aria-current="true"' : ''}>`
+      + `<span class="pnN">${esc(x.n == null ? i + 1 : x.n)}</span><span>${esc(x.label)}</span></button></li>`).join('')}</ol>`;
+    ['pointerdown', 'mousedown'].forEach((type) => menu.addEventListener(type, (e) => e.stopPropagation()));
+    menu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest && e.target.closest('[data-pn-id]');
+      if (!b) return;
+      const id = b.dataset.pnId;
+      menuClose(false);
+      try { H && H.jump && H.jump(id); } catch (err) { /* the prototype's own problem */ }
+      requestAnimationFrame(refresh);
+    });
+    document.body.appendChild(menu);
+    const here = menu.querySelector('[aria-current]') || menu.querySelector('.pnItem');
+    here.focus({ preventScroll: true });
+    here.scrollIntoView({ block: 'nearest' });
+  }
+  /* a click anywhere else closes it */
+  document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) menuClose(false); }, true);
+
+  /* capture, so the menu's keys win over the prototype's own while it is open */
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (menu) {
+      if (e.key === 'Escape' || (e.shiftKey && e.code === 'KeyM')) { e.preventDefault(); e.stopImmediatePropagation(); menuClose(true); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        const all = [...menu.querySelectorAll('.pnItem')], i = all.indexOf(document.activeElement);
+        const to = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+        all[to].focus({ preventScroll: false });
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
+      if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopImmediatePropagation(); return; }
+      return;
+    }
+    if (!H || !H.keys || !H.list || !H.jump) return;
+    if (e.shiftKey && e.code === 'KeyM' && !inBox(e.target)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) menuOpen();
+    }
+  }, true);
+
   document.addEventListener('keydown', (e) => {
-    if (!H || !H.keys) return;
+    if (!H || !H.keys || menu) return;
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     if (!e.shiftKey && (inBox(e.target) || ownsArrows(e.target))) return;
@@ -121,6 +202,7 @@
   window.ProtoNav = {
     set(handlers) {
       H = handlers || null;
+      if (!H) menuClose(false);
       if (!H) { if (root) root.querySelectorAll('.pnZone').forEach((z) => { z.hidden = true; }); return; }
       if (!root) {
         if (document.body) ensure();
