@@ -11966,16 +11966,19 @@ if (!intro) {
 const OP_STORIES = {
   ginny: {
     first: 'Ginny',
-    role: 'Runs the field crews at a heating and cooling company',
-    going: 'Your crews fill in a paper sheet after every job, and you type them all up on Friday. You want the report on their phones, all in one place, and your area manager to get the ones you sign off. You have last month’s sheets as a spreadsheet.',
+    role: "Team lead for crews in the field",
+    today: ["Crews fill in a paper sheet after every job", "You type them all up at the end of the week", "Signed-off reports reach your manager by hand"],
+    goal: "Reports on phones, in one place, with signed-off ones sent to your manager",
   },
   jerome: {
     first: 'Jerome',
-    role: 'Runs operations at a heating and cooling company with 6 crews',
-    going: 'Your crews fill in a paper sheet after every job, and you type them all up on Friday. Then the office types the parts used and the invoices in again. You want the report on their phones, all in one place, your area manager to get the ones you sign off, then the parts reordered and the customer invoiced. You have last month’s sheets as a spreadsheet.',
+    role: "Operations lead for crews in the field",
+    today: ["Crews fill in a paper sheet after every job", "You type them all up at the end of the week", "The office types parts and invoices in again"],
+    goal: "Reports on phones, signed-off ones sent on, parts reordered and customers invoiced",
   },
 };
-const OP_TASK = 'Pave has your request typed in on the next screen. Send it, then pick answers as Pave builds. You won’t need to type anything.';
+/* Option C brief: no names or company, just the kind of person (role), where things stand (today), the goal and how */
+const OP_TASK = "Your request is already typed in on the next screen. Send it, then pick answers as Pave builds. No typing needed.";
 const OP_MAX = 10000;
 /* lucide 0.545 paths, as the home draws them: Paperclip 20, ArrowUp 16 at stroke 2.5, FileSpreadsheet 24, X 12 */
 const OP_SVG = (size, sw, d) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d.map((p) => `<path d="${p}"/>`).join('')}</svg>`;
@@ -12003,12 +12006,13 @@ function opBriefHtml() {
   const s = opStory();
   return `<div class="opBrief" role="dialog" aria-modal="true" aria-labelledby="opName" tabindex="-1">
     <div class="opBriefCol">
-      <span class="opAvatar" aria-hidden="true">${utEsc(s.first[0])}</span>
-      <h1 class="opName" id="opName">${utEsc(s.first)}</h1>
-      <p class="opRole">${utEsc(s.role)}</p>
+      <p class="opRole" style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin:0 0 12px">Your role</p>
+      <span class="opAvatar" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+      <h1 class="opName" id="opName" style="font-size:24px;line-height:1.25;text-wrap:balance;margin-top:2px">${utEsc(s.role)}</h1>
       <div class="opCard">
-        <h2 class="opH">What’s going on</h2><p class="opP">${utEsc(s.going)}</p>
-        <h2 class="opH">Your task</h2><p class="opP">${utEsc(OP_TASK)}</p>
+        <h2 class="opH">Today</h2><p class="opP">${(s.today || []).map(utEsc).join(' · ')}</p>
+        <h2 class="opH">Goal</h2><p class="opP">${utEsc(s.goal || '')}</p>
+        <h2 class="opH">How</h2><p class="opP">${utEsc(OP_TASK)}</p>
       </div>
       <button type="button" class="button opBegin" data-kind="primary" data-op="begin">Begin</button>
       <p class="opNote">There are no wrong answers. Say what you’re thinking as you go.</p>
