@@ -6,8 +6,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Pave prototype</title>
-    <script type="module" crossorigin src="./assets/index-296044f0.js"></script>
+    <script type="module" crossorigin src="./assets/index-227fd5b0.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-B3VKrSjv.css">
+    <style id="pn-canvas-extras">
+      /* Canvas: Pave's reply after Send comes in step by step */
+      @keyframes pnIn { from { opacity: 0; transform: translateY(6px); } }
+      @keyframes pnSpin { to { transform: rotate(360deg); } }
+      .pnReveal { animation: pnIn 420ms cubic-bezier(.2,.7,.2,1) both; }
+      .pnSteps { display: grid; gap: 6px; margin: 2px 0 10px; font-size: 13px; line-height: 18px; color: #5b6168; }
+      .pnStep { display: flex; align-items: center; gap: 8px; animation: pnIn 320ms cubic-bezier(.2,.7,.2,1) both; }
+      .pnDot { flex: none; box-sizing: border-box; inline-size: 14px; block-size: 14px; border-radius: 50%; border: 1.5px solid #c5cad0; }
+      .pnStep[data-s="now"] .pnDot { border-color: #c5cad0; border-top-color: #0b7a4f; animation: pnSpin 800ms linear infinite; }
+      .pnStep[data-s="done"] .pnDot { border: 0; background: #0b7a4f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat; }
+      .pnStep[data-s="done"] { color: #8a9097; }
+      /* Canvas: the step rail shows how the steps connect, as the canvas does */
+      nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]) { position: relative; }
+      nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]):has(+ button[data-guide^="nav-"])::after {
+        content: ""; position: absolute; pointer-events: none; inset-inline-start: 8px; inset-block-start: 22px;
+        inline-size: 10px; block-size: calc(100% + 2px); box-sizing: border-box;
+        border: 1.5px solid #9aa1a8; border-inline-end: 0; border-radius: 7px 0 0 7px; opacity: .55;
+      }
+      nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]):has(+ button[data-state="planned"])::after { border-style: dashed; opacity: .45; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
