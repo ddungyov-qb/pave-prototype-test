@@ -15639,6 +15639,11 @@ paint();
 .opBrief[data-names="drop"] .opName{text-wrap:balance}
 .aBody::after{content:"";display:block;flex:none;block-size:var(--pnChatRoom,0px)}
 .pRow .aBody::after,.pThing .aBody::after{display:none}
+/* while a step's panel opens (a view transition), keep the chat card and its question on top: its own layer, shown as it ends up */
+#stage section.chat{view-transition-name:pn-chat}
+::view-transition-group(pn-chat){z-index:100;animation:none}
+::view-transition-old(pn-chat){display:none}
+::view-transition-new(pn-chat){animation:none}
 </style>`);
   /* the brief replaces the build's own, so the build's opening (Begin, the home, its timing) is untouched */
   window.opBriefHtml = function opBriefHtml() {
