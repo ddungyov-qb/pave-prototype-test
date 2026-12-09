@@ -15259,6 +15259,8 @@ paint();
 .opBrief .opToday li{text-wrap:pretty}
 .opBrief .opToday + .opH{margin-block-start:12px}
 .opBrief[data-names="drop"] .opName{text-wrap:balance}
+.aBody::after{content:"";display:block;flex:none;block-size:var(--pnChatRoom,0px)}
+.pRow .aBody::after,.pThing .aBody::after{display:none}
 </style>`);
   /* the brief replaces the build's own, so the build's opening (Begin, the home, its timing) is untouched */
   window.opBriefHtml = function opBriefHtml() {
@@ -15402,6 +15404,34 @@ paint();
       step(4);
     },
   });
+
+  /* the chat card floats over the bottom of the task panel: give the panel room to scroll past it,
+     and let the wheel scroll the panel underneath while the pointer is on the card */
+  const roomForChat = () => {
+    const chat = document.querySelector('section.chat');
+    const r = chat && chat.offsetParent ? chat.getBoundingClientRect() : null;
+    const room = r && r.height ? Math.max(0, Math.round(innerHeight - r.top)) : 0;
+    const v = room + 'px';
+    if (document.documentElement.style.getPropertyValue('--pnChatRoom') !== v) document.documentElement.style.setProperty('--pnChatRoom', v);
+  };
+  roomForChat(); setInterval(roomForChat, 400); addEventListener('resize', roomForChat);
+  const canScroll = (el, dy) => {
+    const s = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(s.overflowY) || el.scrollHeight <= el.clientHeight) return false;
+    return dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
+  };
+  addEventListener('wheel', e => {
+    const chat = e.target.closest && e.target.closest('section.chat');
+    if (!chat || !e.deltaY) return;
+    for (let el = e.target; el && el !== chat.parentElement; el = el.parentElement) if (canScroll(el, e.deltaY)) return;
+    for (const under of document.elementsFromPoint(e.clientX, e.clientY)) {
+      if (chat.contains(under)) continue;
+      for (let el = under; el && el !== document.body; el = el.parentElement) {
+        if (canScroll(el, e.deltaY)) { el.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; e.preventDefault(); return; }
+      }
+      return;
+    }
+  }, { capture: true, passive: false });
 
   /* the build wrote its address before this script ran: write it again, this script's way */
   window.writeUrl();
