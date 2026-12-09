@@ -19,14 +19,14 @@
       .pnStep[data-s="now"] .pnDot { border-color: #c5cad0; border-top-color: #0b7a4f; animation: pnSpin 800ms linear infinite; }
       .pnStep[data-s="done"] .pnDot { border: 0; background: #0b7a4f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 9px no-repeat; }
       .pnStep[data-s="done"] { color: #8a9097; }
-      /* Canvas: the step rail shows how the steps connect, as the canvas does */
+      /* Canvas: a small arrow under each step in the rail points to the next one, as on the canvas */
       nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]) { position: relative; }
       nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]):has(+ button[data-guide^="nav-"])::after {
-        content: ""; position: absolute; pointer-events: none; inset-inline-start: 8px; inset-block-start: 22px;
-        inline-size: 10px; block-size: calc(100% + 2px); box-sizing: border-box;
-        border: 1.5px solid #9aa1a8; border-inline-end: 0; border-radius: 7px 0 0 7px; opacity: .55;
+        content: ""; position: absolute; z-index: 1; pointer-events: none; inset-inline-start: 50%; inset-block-start: calc(100% - 3px);
+        inline-size: 8px; block-size: 10px; transform: translateX(-50%);
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' fill='none' stroke='%239aa1a8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 1v7.5M1.5 6 4 8.5 6.5 6'/%3E%3C/svg%3E") center / contain no-repeat;
       }
-      nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]):has(+ button[data-state="planned"])::after { border-style: dashed; opacity: .45; }
+      nav[aria-label="Steps"] > button[data-guide^="nav-"]:not([data-guide="nav-canvas"]):has(+ button[data-state="planned"])::after { opacity: .55; }
     </style>
   </head>
   <body>
