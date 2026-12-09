@@ -81,14 +81,17 @@
     root.className = 'pnRoot';
     root.innerHTML = ['prev', 'next'].map((s) => `<div class="pnZone" data-side="${s}" hidden>`
       + `<button type="button" class="pnBtn" data-pn="${s}">${CHEV[s]}</button><span class="pnTip"></span></div>`).join('');
-    /* keep the prototype's own capture-phase guards (opening overlays and the like) away from these clicks */
-    ['pointerdown', 'mousedown', 'click'].forEach((type) => root.addEventListener(type, (e) => {
-      e.stopPropagation();
+    document.body.appendChild(root);
+    /* keep the prototype's own capture-phase guards (opening overlays and the like) away from these clicks. They listen
+       on the document, so a listener on root runs too late: a click on an arrow was swallowed during the plan questions
+       (fixed 8 Dec). The window's capture phase runs before every document listener. */
+    ['pointerdown', 'mousedown', 'click'].forEach((type) => window.addEventListener(type, (e) => {
+      if (!root || !(e.target instanceof Node) || !root.contains(e.target)) return;
+      e.stopImmediatePropagation();
       if (type !== 'click') return;
       const b = e.target.closest && e.target.closest('[data-pn]');
       if (b) { e.preventDefault(); move(b.dataset.pn === 'next' ? 1 : -1); }
-    }));
-    document.body.appendChild(root);
+    }, true));
   }
 
   function info() {
